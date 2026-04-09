@@ -270,7 +270,7 @@ Pre-commit 훅이 모든 커밋에서 `ruff format` &rarr; `ruff check` &rarr; `
 
 ## License
 
-This project is proprietary to MEDISC, Prof. Gong Hyun-jung Lab, Myongji University.
+This project is proprietary to MEDISC, Prof. Gong Hyun-jung Lab, SNU
 
 ---
 
