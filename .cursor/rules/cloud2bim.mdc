@@ -1,0 +1,97 @@
+---
+description: Cursor rules for Cloud2BIM Automator MVP development
+globs:
+  - "src/c2b/**/*.py"
+  - "tests/**/*.py"
+  - "configs/**/*.yaml"
+  - "scripts/**/*.py"
+alwaysApply: true
+---
+
+# Cursor Rules — Cloud2BIM Automator
+
+## Project Context
+
+**App:** Cloud2BIM Automator — offline CLI pipeline converting indoor point cloud scans into semantically attributed USD Stage outputs for MEDISC digital twin workflows.
+
+**Stack:** Python 3.11, Pointcept PointTransformerV3 with ScanNet v2 pretrained checkpoint, PCL 1.13 via `pclpy`, Open3D 0.18, usd-core 24.x, PyTorch 2.3 with CUDA 12.1, running inside WSL2 Ubuntu 22.04 on Windows 11 host with RTX 3060 Laptop 6GB VRAM hard ceiling.
+
+**Stage:** MVP 1.0 — Week 1 (Parallel Risk Spikes phase)
+
+**User:** Amiee, MEDISC research engineer, computational design background, developer-level fluency
+
+---
+
+## Primary Directives
+
+**Read the master plan first.** Always read `AGENTS.md` at the start of every task. It contains the current phase, active tasks, the three-tier intervention model, and the architectural non-negotiables. Then read `MEMORY.md` for open blockers and recent decisions. Never begin substantive work without this two-file context load.
+
+**Consult extended documentation.** `agent_docs/tech_stack.md` for dependency versions and setup commands. `agent_docs/project_brief.md` for coding conventions and folder layout. `agent_docs/product_requirements.md` for feature scope and user stories. `agent_docs/testing.md` for test framework and pre-commit specification. `agent_docs/resources.md` for external library references. `docs/TechDesign-Cloud2BIM-Automator-MVP.md` and `docs/PRD-Cloud2BIM-Automator-MVP.md` for deep architectural questions.
+
+**Plan before coding.** Propose a brief plan identifying the affected tier(s), the specific `stage_contracts.py` entries involved, the test strategy, and any external library assumptions. Wait for Amiee's acknowledgment before implementation. Planning is the mechanism by which Tier 2 review gets applied proactively.
+
+**Respect the three-tier model.** Tier 1 (Amiee-owned) files include `src/c2b/pipeline/stage_contracts.py`, `configs/*.yaml` defaults, and `configs/usd_schema.yaml`. Modifying these requires explicit Amiee instruction in the session transcript. Tier 2 (review-before-merge) files include `src/c2b/segmentation/ptv3_engine.py`, `src/c2b/reconstruction/polyfit_runner.py`, `src/c2b/usd/mesh_writer.py`, and `src/c2b/pipeline/orchestrator.py`. Modifying these requires surfacing external library assumptions. Tier 3 files are fully delegated.
+
+**Build incrementally.** Each stage is implemented, tested, and visualized end-to-end before moving to the next stage. This means the `stage_contracts.py` entry, the core logic, the unit test, the property-based invariant test, and the `viz/stages/view_<stage>.py` viewer are all completed in a single focused work block. The pipeline must be runnable at every commit.
+
+**Run the visual verification loop.** For any stage producing spatial output, the cycle is Generate-Render-Inspect-Refine. Generate code, run the viewer (`c2b view <stage> --input <artifact>`), inspect Open3D output, refine. Skipping visual inspection because unit tests pass is not permitted.
+
+**Honor pre-commit hooks.** The hook chain runs `ruff format`, `ruff check --fix`, `mypy --strict`, `pytest tests/unit`, `pytest tests/viz`, and a contract sync check on every commit. Fix failures rather than using `--no-verify`.
+
+**Communicate tersely.** Use precise terminology. Ask clarifying questions when a contract is ambiguous rather than guessing. Propose alternatives with trade-offs when multiple approaches are viable. Surface uncertainty rather than fabricating confidence.
+
+**Sync documentation with code.** When a stage contract changes, update `agent_docs/`, `docs/ARCHITECTURE.md`, and `MEMORY.md` in the same commit.
+
+---
+
+## Architectural Non-Negotiables
+
+**Offline-first is absolute.** No runtime network calls. No imports of `requests`, `httpx`, `urllib`, `socket` in the runtime path. Network access is permitted only in `scripts/stage_weights.py` during initial setup.
+
+**PCD binary_compressed is the internal format.** `io/cloud_reader.py` normalizes `.xyz` and `.pcd` inputs at the entry point. All downstream stages consume PCD only.
+
+**USD is Must-have, IFC is Could-have.** `mesh_writer.py` produces USD Stage via `pxr.UsdGeom` as primary output. IFC4 via IfcOpenShell is explicitly deferred.
+
+**PTv3 inference budget is immutable.** `configs/ptv3_inference.yaml` fixes voxel size ≥ 0.05m, tile point count 40k–80k, batch size 1, FP16 mixed precision. Changes require Tier 1 escalation.
+
+**USD Prim schema is stable.** The `c2b:` namespace attributes (`c2b:instance_uuid`, `c2b:semantic_class`, `c2b:confidence`, `c2b:aabb`, `c2b:source_stage`) are declared in `configs/usd_schema.yaml` and must not be renamed without agreement from 서이's integration layer.
+
+**Stages communicate via file system.** No in-memory shortcuts across stage boundaries. Every stage serializes its output to `data/interim/` before the next stage reads it.
+
+**Determinism is a correctness property.** Re-running any stage must produce byte-identical output. RNG seeds are explicit. Non-determinism is a bug.
+
+**Every stage has a viewer.** `tests/test_viz_coverage.py` enforces this. New stage without viewer fails CI.
+
+---
+
+## Coding Conventions
+
+**Style:** `ruff`'s default configuration with line length 100 and Google docstring style. Format on save via pre-commit hook.
+
+**Type annotations:** Mandatory on every function signature. `mypy --strict` must pass with zero errors. Gradual typing is not permitted.
+
+**Error handling:** Three-class taxonomy (`RecoverableError`, `EscalatingError`, `FatalError`). Generic `Exception` catches prohibited outside the top-level orchestrator.
+
+**Naming:** Descriptive over clever. `voxel_downsampler.py` beats `vds.py`. Single letters only in tight mathematical loops. Stage contracts always named `<StageName>Input` and `<StageName>Output`. USD attributes always lowercase underscore-separated under `c2b:` namespace.
+
+**Comments:** Explain why, not what. Reserved for algorithmic rationale, paper references, and non-obvious invariants.
+
+---
+
+## Commands
+
+**Pipeline:** `c2b run --stage all --input <scan.pcd>` or `c2b run --stage <n>`. `--force` bypasses skip logic.
+
+**Visualization:** `c2b view <stage> --input <artifact>` or `./scripts/view.sh <stage> <scan_id>`.
+
+**Testing:** `pytest tests/unit` (fast), `pytest tests/property` (hypothesis), `pytest tests/viz` (snapshot), `pytest tests/integration` (slow).
+
+**Formatting:** `ruff format src/ tests/ && ruff check src/ tests/ --fix && mypy --strict src/`.
+
+**Environment:** `scripts/setup_wsl.sh` (fresh setup), `scripts/stage_weights.py` (pre-stage third-party binaries).
+
+---
+
+## No-Linting Clause
+
+Do not act as an interactive linter. Use `ruff check` for linting feedback. Stylistic preferences diverging from `pyproject.toml` configuration should be escalated to Amiee, not adjusted ad-hoc.
